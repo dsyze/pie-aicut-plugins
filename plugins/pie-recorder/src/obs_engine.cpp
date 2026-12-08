@@ -225,6 +225,7 @@ struct ObsEngine::Impl {
   obs_encoder_t* screenVenc = nullptr;
   obs_encoder_t* micAenc = nullptr;
   obs_encoder_t* sysAenc = nullptr;
+  obs_encoder_t* silentAenc = nullptr;
   obs_output_t* screenOut = nullptr;
   obs_volmeter_t* micMeter = nullptr;
   obs_volmeter_t* sysMeter = nullptr;
@@ -233,6 +234,7 @@ struct ObsEngine::Impl {
   obs_scene_t* camScene = nullptr;
   obs_view_t* camView = nullptr;
   obs_encoder_t* camVenc = nullptr;
+  obs_encoder_t* camAenc = nullptr;
   obs_output_t* camOut = nullptr;
 #endif
 };
@@ -471,6 +473,8 @@ void ObsEngine::cleanupActiveObsObjects() {
 
   if (impl_->screenVenc) { obs_encoder_release(impl_->screenVenc); impl_->screenVenc = nullptr; }
   if (impl_->camVenc) { obs_encoder_release(impl_->camVenc); impl_->camVenc = nullptr; }
+  if (impl_->camAenc) { obs_encoder_release(impl_->camAenc); impl_->camAenc = nullptr; }
+  if (impl_->silentAenc) { obs_encoder_release(impl_->silentAenc); impl_->silentAenc = nullptr; }
   if (impl_->micAenc) { obs_encoder_release(impl_->micAenc); impl_->micAenc = nullptr; }
   if (impl_->sysAenc) { obs_encoder_release(impl_->sysAenc); impl_->sysAenc = nullptr; }
 
@@ -698,6 +702,21 @@ bool ObsEngine::startRecording(const RecordingRequest& req, std::string& errOut)
     if (activeHasSys_ && sysAudioIdx_ >= 0) {
       obs_output_set_audio_encoder(impl_->screenOut, impl_->sysAenc, static_cast<size_t>(sysAudioIdx_));
     }
+    if (!activeHasMic_ && !activeHasSys_) {
+      // ffmpeg_muxer has OBS_OUTPUT_AV and requires at least one audio encoder to start.
+      if (!impl_->silentAenc) {
+        obs_data_t* aCfg = obs_data_create();
+        obs_data_set_int(aCfg, "bitrate", 64);
+        impl_->silentAenc = obs_audio_encoder_create("ffmpeg_aac", "pie_silent_aac", aCfg, 2, nullptr);
+        obs_data_release(aCfg);
+        if (impl_->silentAenc) {
+          obs_encoder_set_audio(impl_->silentAenc, obs_get_audio());
+        }
+      }
+      if (impl_->silentAenc) {
+        obs_output_set_audio_encoder(impl_->screenOut, impl_->silentAenc, 0);
+      }
+    }
 
     signal_handler_connect(obs_output_get_signal_handler(impl_->screenOut), "start",
                            onScreenOutputStartSignal, &screenStartNs_);
@@ -748,8 +767,10 @@ bool ObsEngine::startRecording(const RecordingRequest& req, std::string& errOut)
         obs_view_set_source(impl_->camView, 0, obs_scene_get_source(impl_->camScene));
 
         obs_video_info camOvi = screenOvi;
-        camOvi.fps_num = activeReq_.camera.fps > 0 ? activeReq_.camera.fps : 30;
-        camOvi.fps_den = 1;
+        // Match the master libobs graphics tick rate so ffmpeg_muxer's output timebase
+        // (which reads obs_output_video() == main canvas fps) stays 1:1 synced with camera frames.
+        camOvi.fps_num = screenOvi.fps_num;
+        camOvi.fps_den = screenOvi.fps_den;
         camOvi.base_width = activeCamW_;
         camOvi.base_height = activeCamH_;
         camOvi.output_width = activeCamW_;
@@ -761,10 +782,21 @@ bool ObsEngine::startRecording(const RecordingRequest& req, std::string& errOut)
           auto startCamWithEncoder = [&](const std::string& encId) -> bool {
             if (impl_->camOut) { obs_output_release(impl_->camOut); impl_->camOut = nullptr; }
             if (impl_->camVenc) { obs_encoder_release(impl_->camVenc); impl_->camVenc = nullptr; }
+            if (impl_->camAenc) { obs_encoder_release(impl_->camAenc); impl_->camAenc = nullptr; }
 
             impl_->camVenc = makeVideoEncoder(encId, "pie_cam_venc", activeReq_.screen.crfOrCqp);
             if (!impl_->camVenc) return false;
             obs_encoder_set_video(impl_->camVenc, camVideo);
+
+            // ffmpeg_muxer requires OBS_OUTPUT_AV (at least one audio encoder) to pass
+            // obs_output_can_begin_data_capture(); remuxing camera.mkv -> camera.mp4 maps 0:v:0 only.
+            obs_data_t* camAcfg = obs_data_create();
+            obs_data_set_int(camAcfg, "bitrate", 64);
+            impl_->camAenc = obs_audio_encoder_create("ffmpeg_aac", "pie_cam_aac", camAcfg, 2, nullptr);
+            obs_data_release(camAcfg);
+            if (impl_->camAenc) {
+              obs_encoder_set_audio(impl_->camAenc, obs_get_audio());
+            }
 
             obs_data_t* camOutCfg = obs_data_create();
             obs_data_set_string(camOutCfg, "path", camMkv.c_str());
@@ -773,6 +805,9 @@ bool ObsEngine::startRecording(const RecordingRequest& req, std::string& errOut)
             if (!impl_->camOut) return false;
 
             obs_output_set_video_encoder(impl_->camOut, impl_->camVenc);
+            if (impl_->camAenc) {
+              obs_output_set_audio_encoder(impl_->camOut, impl_->camAenc, 0);
+            }
             signal_handler_connect(obs_output_get_signal_handler(impl_->camOut), "start",
                                    onCamOutputStartSignal, &camStartNs_);
             if (!obs_output_start(impl_->camOut)) return false;
