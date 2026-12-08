@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "pie-recorder",
+  "name": "Pie Recorder",
+  "description": "Headless libobs multi-track screen + webcam + separated audio + 120Hz cursor/hotkey telemetry recorder for Pie AICut.",
+  "version": "0.1.0-alpha.1",
+  "kind": "recorder",
+  "author": "Pie AICut Team",
+  "homepage": "https://github.com/dsyze/pie-aicut-plugins",
+  "license": "GPL-3.0-or-later",
+  "minPieAicutVersion": "0.5.0",
+  "capabilities": [
+    "screen-capture-cursorless",
+    "camera-independent-track",
+    "audio-split-mic-system",
+    "telemetry-cursor-shape",
+    "telemetry-hotkeys",
+    "crash-safe-mkv-remux"
+  ],
+  "protocol": {
+    "transport": "http-jsonrpc+sse",
+    "apiVersion": "1.0",
+    "defaultPort": 17431
+  },
+  "platforms": {
+    "windows-x64": {
+      "entrypoint": "bin/pie-recorder.exe",
+      "archiveUrl": "https://github.com/dsyze/pie-aicut-plugins/releases/download/pie-recorder-v0.1.0-alpha.1/pie-recorder-windows-x64.zip",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sizeBytes": 52428800,
+      "minOsVersion": "10.0.19041",
+      "requiredPermissions": ["camera", "microphone"]
+    },
+    "macos-arm64": {
+      "entrypoint": "PieRecorder.app/Contents/MacOS/pie-recorder",
+      "archiveUrl": "https://github.com/dsyze/pie-aicut-plugins/releases/download/pie-recorder-v0.1.0-alpha.1/pie-recorder-macos-arm64.tar.gz",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sizeBytes": 48234496,
+      "minOsVersion": "13.0",
+      "requiredPermissions": [
+        "screen_recording",
+        "camera",
+        "microphone",
+        "input_monitoring"
+      ]
+    }
+  }
+}

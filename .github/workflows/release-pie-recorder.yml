@@ -1,0 +1,150 @@
+name: Release pie-recorder
+
+on:
+  push:
+    tags:
+      - "pie-recorder-v*"
+  workflow_dispatch:
+    inputs:
+      obs_version:
+        description: "libobs SDK release version to build against"
+        required: true
+        default: "33.0.3"
+      plugin_version:
+        description: "Plugin package version"
+        required: true
+        default: "0.1.0-alpha.1"
+      publish_release:
+        description: "Publish GitHub Release for manual dispatch"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Build & Package (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Ensure Ninja is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+      - name: Download minimal obs-sdk (Windows x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $sdkTag = "obs-sdk-v${{ inputs.obs_version || '33.0.3' }}"
+          $dest = "plugins/pie-recorder/deps/obs-sdk-windows-x64"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          $dlOk = $true
+          try {
+            gh release download $sdkTag --repo "${{ github.repository }}" --pattern "obs-sdk-windows-x64.zip" --dir "plugins/pie-recorder/deps"
+            Expand-Archive -Path "plugins/pie-recorder/deps/obs-sdk-windows-x64.zip" -DestinationPath $dest -Force
+          } catch {
+            $dlOk = $false
+          }
+          if (-not $dlOk) {
+            Write-Host "Prebuilt SDK release not found; extracting directly via fetch-obs-sdk.ps1"
+            & plugins/pie-recorder/scripts/fetch-obs-sdk.ps1 -ObsVersion "${{ inputs.obs_version || '33.0.3' }}"
+          }
+      - name: Configure & Build pie-recorder (Windows x64)
+        shell: pwsh
+        run: |
+          cmake -S plugins/pie-recorder --preset windows-x64
+          cmake --build --preset windows-x64-release
+      - name: Package plugin zip
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" -replace "^pie-recorder-v", "" } else { "${{ inputs.plugin_version || '0.1.0-alpha.1' }}" }
+          & plugins/pie-recorder/scripts/package-plugin.ps1 `
+            -BuildDir "plugins/pie-recorder/build/windows-x64" `
+            -Version $ver `
+            -OutArchiveName "pie-recorder-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pie-recorder-windows-x64
+          path: plugins/pie-recorder/dist/pie-recorder-windows-x64.zip
+
+  macos:
+    name: Build & Package (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Download minimal obs-sdk (macOS arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBS_VER: ${{ inputs.obs_version || '33.0.3' }}
+        run: |
+          mkdir -p plugins/pie-recorder/deps
+          gh release download "obs-sdk-v${OBS_VER}" \
+            --repo "${{ github.repository }}" \
+            --pattern "obs-sdk-macos-arm64.tar.gz" \
+            --dir "plugins/pie-recorder/deps"
+          tar -xzf plugins/pie-recorder/deps/obs-sdk-macos-arm64.tar.gz -C plugins/pie-recorder/deps
+      - name: Configure & Build pie-recorder (macOS arm64)
+        run: |
+          cmake -S plugins/pie-recorder --preset macos-arm64
+          cmake --build --preset macos-arm64-release
+      - name: Stage & Package PieRecorder.app
+        run: |
+          set -euo pipefail
+          SDK="plugins/pie-recorder/deps/obs-sdk-macos-arm64"
+          APP="plugins/pie-recorder/dist/PieRecorder.app"
+          rm -rf "${APP}"
+          mkdir -p plugins/pie-recorder/dist
+          ditto "plugins/pie-recorder/build/macos-arm64/PieRecorder.app" "${APP}"
+          mkdir -p "${APP}/Contents/Frameworks" "${APP}/Contents/PlugIns" "${APP}/Contents/Resources/data"
+          ditto "${SDK}/Frameworks" "${APP}/Contents/Frameworks"
+          ditto "${SDK}/PlugIns" "${APP}/Contents/PlugIns"
+          ditto "${SDK}/data" "${APP}/Contents/Resources/data"
+          install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/pie-recorder" || true
+          cp plugins/pie-recorder/plugin.json plugins/pie-recorder/dist/
+          cp LICENSE plugins/pie-recorder/dist/
+          tar -czf plugins/pie-recorder/dist/pie-recorder-macos-arm64.tar.gz -C plugins/pie-recorder/dist PieRecorder.app plugin.json LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pie-recorder-macos-arm64
+          path: plugins/pie-recorder/dist/pie-recorder-macos-arm64.tar.gz
+
+  publish:
+    name: Compute SHA256 & Publish Release
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/pie-recorder-v') || inputs.publish_release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Compute SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum pie-recorder-windows-x64.zip pie-recorder-macos-arm64.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload GitHub Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="pie-recorder-v${{ inputs.plugin_version || '0.1.0-alpha.1' }}"
+          fi
+          if gh release view "${TAG}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --repo "${{ github.repository }}" \
+              --title "${TAG}" \
+              --notes "Pie Recorder release build. Verify checksums with SHA256SUMS.txt."
+          fi

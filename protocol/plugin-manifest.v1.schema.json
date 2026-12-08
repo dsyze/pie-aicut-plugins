@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pie-aicut.dev/schemas/plugin-manifest.v1.schema.json",
+  "title": "Pie AICut Optional Binary Plugin Manifest (v1)",
+  "description": "Describes an on-demand downloadable native companion plugin installed under ~/.pie-aicut/plugins/<id>/.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "version",
+    "kind",
+    "license",
+    "minPieAicutVersion",
+    "capabilities",
+    "protocol",
+    "platforms"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,48}$"
+    },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "version": { "type": "string" },
+    "kind": {
+      "type": "string",
+      "enum": ["recorder", "asr", "vision", "codec", "integration"]
+    },
+    "author": { "type": "string" },
+    "homepage": { "type": "string", "format": "uri" },
+    "license": { "type": "string", "default": "GPL-3.0-or-later" },
+    "minPieAicutVersion": { "type": "string" },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "protocol": {
+      "type": "object",
+      "required": ["transport", "apiVersion"],
+      "properties": {
+        "transport": { "enum": ["http-jsonrpc+sse", "stdio-jsonrpc"] },
+        "apiVersion": { "type": "string" },
+        "defaultPort": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
+    },
+    "platforms": {
+      "type": "object",
+      "description": "Per-OS/arch downloadable archive entries verified locally by SHA-256.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["entrypoint", "archiveUrl", "sha256", "sizeBytes"],
+        "properties": {
+          "entrypoint": { "type": "string", "description": "Relative binary path inside extracted plugin directory." },
+          "archiveUrl": { "type": "string", "format": "uri" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "sizeBytes": { "type": "integer", "minimum": 1 },
+          "minOsVersion": { "type": "string" },
+          "requiredPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["screen_recording", "camera", "microphone", "accessibility", "input_monitoring"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

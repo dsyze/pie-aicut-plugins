@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pie-aicut.dev/schemas/recording-bundle.v1.schema.json",
+  "title": "Pie AICut Recording Bundle Manifest (v1)",
+  "description": "Metadata contract written to <recording-dir>/bundle.json by pie-recorder and consumed by Pie AICut and AI Agents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "bundleId",
+    "createdAt",
+    "recorder",
+    "clock",
+    "display",
+    "tracks",
+    "events"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "bundleId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for this recording session, e.g. rec-20261208-143012."
+    },
+    "title": {
+      "type": "string",
+      "description": "Optional human-readable recording title."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "durationSec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Final timeline duration in seconds once stopped and remuxed."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["recording", "finalizing", "ready", "recovered", "failed"],
+      "default": "ready"
+    },
+    "recorder": {
+      "type": "object",
+      "required": ["pluginId", "version", "obsVersion", "platform", "arch"],
+      "properties": {
+        "pluginId": { "type": "string", "const": "pie-recorder" },
+        "version": { "type": "string" },
+        "obsVersion": { "type": "string" },
+        "platform": { "type": "string", "enum": ["windows", "macos", "linux"] },
+        "arch": { "type": "string", "enum": ["x64", "arm64"] }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "description": "Monotonic clock anchor aligning all media tracks and events.jsonl to a single origin (tSec = 0).",
+      "required": ["originMonotonicNs", "timebase"],
+      "properties": {
+        "originMonotonicNs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "libobs os_gettime_ns() timestamp corresponding to timeline tSec = 0 (first screen video frame PTS)."
+        },
+        "timebase": {
+          "type": "string",
+          "const": "obs_monotonic_ns"
+        },
+        "pauseIntervals": {
+          "type": "array",
+          "description": "Monotonic intervals where recording was paused so Pie AICut can reconcile wall-clock vs media-clock.",
+          "items": {
+            "type": "object",
+            "required": ["startSec", "endSec"],
+            "properties": {
+              "startSec": { "type": "number", "minimum": 0 },
+              "endSec": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "display": {
+      "type": "object",
+      "description": "Capture surface geometry used to convert OS cursor coordinates into normalized [0..1] screen space.",
+      "required": ["captureMode", "boundsPx", "scaleFactor", "cursorBakedIn"],
+      "properties": {
+        "captureMode": {
+          "type": "string",
+          "enum": ["display", "window", "region"]
+        },
+        "displayId": { "type": "string" },
+        "windowTitle": { "type": "string" },
+        "appName": { "type": "string" },
+        "boundsPx": {
+          "type": "object",
+          "description": "Physical pixel bounds of the captured rectangle in virtual desktop coordinates.",
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "integer" },
+            "y": { "type": "integer" },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "scaleFactor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "OS DPI scaling factor (e.g. 1.0, 1.5, 2.0 for Retina)."
+        },
+        "cursorBakedIn": {
+          "type": "boolean",
+          "description": "False when libobs capture_cursor=false stripped the OS cursor so Pie AICut renders a crisp vector cursor."
+        }
+      }
+    },
+    "tracks": {
+      "type": "object",
+      "required": ["screen"],
+      "properties": {
+        "screen": { "$ref": "#/$defs/videoTrack" },
+        "camera": {
+          "oneOf": [{ "$ref": "#/$defs/videoTrack" }, { "type": "null" }]
+        },
+        "mic": {
+          "oneOf": [{ "$ref": "#/$defs/audioTrack" }, { "type": "null" }]
+        },
+        "systemAudio": {
+          "oneOf": [{ "$ref": "#/$defs/audioTrack" }, { "type": "null" }]
+        }
+      }
+    },
+    "events": {
+      "type": "object",
+      "required": ["file", "format", "schemaVersion"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "default": "events.jsonl",
+          "description": "Relative path to the streaming JSONL telemetry file."
+        },
+        "format": { "const": "jsonl" },
+        "schemaVersion": { "const": 1 },
+        "sampleRateHz": { "type": "number", "minimum": 1 },
+        "eventCount": { "type": "integer", "minimum": 0 },
+        "captures": {
+          "type": "object",
+          "properties": {
+            "mouseMove": { "type": "boolean" },
+            "mouseClick": { "type": "boolean" },
+            "mouseWheel": { "type": "boolean" },
+            "cursorShape": { "type": "boolean" },
+            "hotkeys": { "type": "boolean" },
+            "rawKeystrokes": {
+              "type": "boolean",
+              "description": "Defaults to false for privacy; only modifier combos / navigation keys are recorded when false."
+            },
+            "activeWindow": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "suggestedPreset": {
+      "type": "object",
+      "description": "Hints for Pie AICut / AI Agent auto-assembly upon handoff.",
+      "properties": {
+        "template": {
+          "type": "string",
+          "default": "template-course-tutorial"
+        },
+        "aspect": {
+          "type": "string",
+          "enum": ["16:9", "9:16"],
+          "default": "16:9"
+        },
+        "defaultCameraLayout": {
+          "type": "string",
+          "enum": ["pip-right", "pip-left", "split-right", "split-left", "none"],
+          "default": "pip-right"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "videoTrack": {
+      "type": "object",
+      "required": ["file", "width", "height", "fps", "codec", "startOffsetSec"],
+      "properties": {
+        "file": { "type": "string", "description": "Relative path inside the bundle directory (e.g. screen.mp4)." },
+        "rawFile": { "type": "string", "description": "Optional crash-safe intermediate MKV/fMP4 path if kept." },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "fps": { "type": "number", "exclusiveMinimum": 0 },
+        "codec": { "type": "string", "description": "e.g. h264, hevc, av1." },
+        "encoderId": { "type": "string", "description": "libobs encoder ID, e.g. jim_nvenc, com.apple.videotoolbox.videoencoder.ave.avc." },
+        "pixelFormat": { "type": "string", "default": "nv12" },
+        "colorSpace": { "type": "string", "default": "bt709" },
+        "startOffsetSec": {
+          "type": "number",
+          "description": "Offset relative to clock.originMonotonicNs so Pie AICut aligns screen and camera to sub-frame precision."
+        },
+        "durationSec": { "type": "number", "minimum": 0 },
+        "hasEmbeddedAudio": { "type": "boolean", "default": false },
+        "mirrored": { "type": "boolean", "default": false }
+      }
+    },
+    "audioTrack": {
+      "type": "object",
+      "required": ["file", "sampleRate", "channels", "codec", "startOffsetSec"],
+      "properties": {
+        "file": { "type": "string", "description": "Relative path inside the bundle directory (e.g. mic.m4a)." },
+        "deviceName": { "type": "string" },
+        "sampleRate": { "type": "integer", "minimum": 8000 },
+        "channels": { "type": "integer", "minimum": 1 },
+        "codec": { "type": "string", "description": "e.g. aac, flac, pcm_s16le." },
+        "bitrateKbps": { "type": "integer", "minimum": 32 },
+        "startOffsetSec": {
+          "type": "number",
+          "description": "Offset relative to clock.originMonotonicNs."
+        },
+        "durationSec": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

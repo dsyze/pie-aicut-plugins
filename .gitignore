@@ -1,0 +1,31 @@
+# Build outputs
+build/
+out/
+dist/
+cmake-build-*/
+plugins/*/build/
+plugins/*/dist/
+
+# Vendored / downloaded OBS SDK & deps (large binaries)
+third_party/
+deps/
+plugins/*/third_party/
+plugins/*/deps/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.pdb
+*.ilk
+
+# Local test recordings
+recordings/
+*.mkv
+*.mp4
+*.m4a
+*.jsonl

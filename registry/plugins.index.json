@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "registryId": "pie-aicut-official-plugins",
+  "updatedAt": "2026-12-08T00:00:00Z",
+  "plugins": [
+    {
+      "id": "pie-recorder",
+      "name": "Pie Recorder (Pro Multi-Track Capture)",
+      "description": "基于 libobs 的极简多轨录制伴侣：剥离系统光标录屏 + 独立摄像头轨 + 麦克风/系统音分轨 + 120Hz 鼠标/快捷键行为遥测。",
+      "version": "0.1.0-alpha.1",
+      "kind": "recorder",
+      "license": "GPL-3.0-or-later",
+      "minPieAicutVersion": "0.5.0",
+      "manifestUrl": "https://raw.githubusercontent.com/dsyze/pie-aicut-plugins/main/plugins/pie-recorder/plugin.json",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ]
+    }
+  ]
+}
