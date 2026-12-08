@@ -9,7 +9,7 @@
 ## 仓库定位与设计原则
 
 1. **绝不膨胀主包**：所有插件均不打包进 Pie AICut 标准安装包，用户在客户端「插件管理」按需拉取到 `~/.pie-aicut/plugins/<plugin-id>/`。
-2. **零服务器静态分发**：与 Pie AICut 资产体系一致，通过 `registry/plugins.index.json` + GitHub Releases 分发各平台压缩包，由主客户端 Rust 侧校验 SHA-256 后解压。
+2. **Hub 托管审核 + 零服务器静态回退**：CI 发布时通过 `scripts/sync-release-to-hub.py` 计算真实 SHA-256 并将版本草稿推送至 DeskFamiliar Hub（`https://api.deskfamiliar.com`）审核与镜像加速；同时保留 `registry/plugins.index.json` + GitHub Releases 静态回退索引与离线压缩包导入，由主客户端 Rust 侧强制校验 SHA-256 后解压。
 3. **契约先行、跨仓库解耦**：`protocol/` 定义稳定版本化的文件与本机 IPC 契约，保证 `pie-ai-cut-plugins` 与主仓库 `mappie-studio` 可以完全独立演进与发版。
 4. **素材归属用户工作目录**：录制产出的 `screen.mp4`、`camera.mp4`、`mic.m4a`、`system.m4a`、`events.jsonl` 与 `bundle.json` 始终直接落盘到用户指定的项目目录，绝不拷贝囤积。
 
@@ -29,10 +29,13 @@ pie-ai-cut-plugins/
 │   ├── plugin-manifest.v1.schema.json
 │   ├── recorder-ipc.v1.md
 │   └── types.ts
-├── docs/                                    # 架构、libobs 双路构建与 AI 自动初剪指南
+├── docs/                                    # 权威索引、架构、libobs 双路构建与 AI 自动初剪指南
+│   ├── Authority.md                         # 本仓库单一权威文档索引（必读入口）
 │   ├── 01-recorder-architecture.md
 │   ├── 02-libobs-dual-output-and-build.md
 │   └── 03-agent-handoff-and-auto-edit.md
+├── scripts/
+│   └── sync-release-to-hub.py               # 计算制品 SHA-256、生成 resolved 清单并推送 Draft 至 Hub
 └── plugins/
     └── pie-recorder/                        # 形态 B：基于 libobs 的 Headless 四轨同步录制引擎
         ├── plugin.json
@@ -54,6 +57,7 @@ pie-ai-cut-plugins/
 - **防崩损落盘**：录制期间写 MKV，停录后亚秒级零重编码拆封为 MP4/M4A，并自动交接给 Pie AICut（`127.0.0.1:17420`）。
 
 详细设计与编译打包步骤请见：
+- **[权威文档总索引（Authority.md）](docs/Authority.md)** — 文档层级、Schema 真源与三仓库拓扑
 - [01 · Recorder 架构设计](docs/01-recorder-architecture.md)
 - [02 · `libobs` 双路输出与 Win/macOS 极简编译打包方案](docs/02-libobs-dual-output-and-build.md)
 - [03 · 停录交接与 Pie AICut Agent 自动初剪闭环](docs/03-agent-handoff-and-auto-edit.md)
@@ -88,6 +92,6 @@ cmake --build --preset windows-x64-stub-release
 
 | 工作流 | 触发方式 | 作用 |
 |---|---|---|
-| `ci-validate.yml` | `push` / `pull_request` | 校验全部 JSON Schema 与清单；在 Windows 与 macOS 上以 Stub 模式编过 C++/ObjC++ |
+| `ci-validate.yml` | `push` / `pull_request` | 校验全部 JSON Schema 与清单、运行 `sync-release-to-hub.py --self-test`，并在 Windows/macOS 上以 Stub 模式编过 C++/ObjC++ |
 | `build-obs-sdk.yml` | 手动 `workflow_dispatch` | 从官方 OBS `33.0.3` Release 自动抽取 Win/macOS 最小 Headless SDK 并发布到 Release `obs-sdk-v<ver>` |
-| `release-pie-recorder.yml` | Tag `pie-recorder-v*` 或手动触发 | 拉取 `obs-sdk`，全量编译打包 Win/macOS 插件制品并生成 `SHA256SUMS.txt` |
+| `release-pie-recorder.yml` | Tag `pie-recorder-v*` 或手动触发 | 拉取 `obs-sdk`，全量编译打包 Win/macOS 插件制品、生成 `SHA256SUMS.txt` 与 resolved 清单，并自动推送 Draft 至 DeskFamiliar Hub |
