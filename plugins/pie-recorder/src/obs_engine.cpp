@@ -19,6 +19,10 @@
 #if PIE_HAVE_LIBOBS
 #include <obs.h>
 #include <util/platform.h>
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <climits>
+#endif
 #endif
 
 namespace pie_recorder {
@@ -168,6 +172,51 @@ std::wstring utf8ToWide(const std::string& str) {
 #endif
 
 #if PIE_HAVE_LIBOBS
+#ifdef __APPLE__
+std::string resolveMacPluginBinaryPath(const std::filesystem::path& bundlePath) {
+  std::error_code ec;
+  const std::string bundleStr = bundlePath.generic_string();
+  CFURLRef bundleUrl = CFURLCreateFromFileSystemRepresentation(
+      kCFAllocatorDefault,
+      reinterpret_cast<const UInt8*>(bundleStr.data()),
+      static_cast<CFIndex>(bundleStr.size()),
+      true);
+  if (bundleUrl) {
+    CFBundleRef bundle = CFBundleCreate(kCFAllocatorDefault, bundleUrl);
+    if (bundle) {
+      CFURLRef execUrl = CFBundleCopyExecutableURL(bundle);
+      if (execUrl) {
+        char execBuf[PATH_MAX]{};
+        const Boolean ok = CFURLGetFileSystemRepresentation(
+            execUrl, true, reinterpret_cast<UInt8*>(execBuf), sizeof(execBuf));
+        CFRelease(execUrl);
+        if (ok && execBuf[0] != '\0' && std::filesystem::is_regular_file(execBuf, ec)) {
+          CFRelease(bundle);
+          CFRelease(bundleUrl);
+          return std::string(execBuf);
+        }
+      }
+      CFRelease(bundle);
+    }
+    CFRelease(bundleUrl);
+  }
+
+  const std::filesystem::path macOsDir = bundlePath / "Contents" / "MacOS";
+  const std::filesystem::path byStem = macOsDir / bundlePath.stem();
+  if (std::filesystem::is_regular_file(byStem, ec)) {
+    return byStem.generic_string();
+  }
+  if (std::filesystem::is_directory(macOsDir, ec)) {
+    for (const auto& f : std::filesystem::directory_iterator(macOsDir, ec)) {
+      if (f.is_regular_file(ec)) {
+        return f.path().generic_string();
+      }
+    }
+  }
+  return bundleStr;
+}
+#endif
+
 std::vector<DeviceInfo> readObsPropertyList(const char* sourceId, const char* propName) {
   std::vector<DeviceInfo> devices;
   obs_properties_t* props = obs_get_source_properties(sourceId);
@@ -254,13 +303,36 @@ bool ObsEngine::initialize(const std::filesystem::path& runtimeRoot) {
   }
 
   std::filesystem::path resolvedRoot = runtimeRoot;
+#ifdef __APPLE__
+  auto hasMacBundleContent = [](const std::filesystem::path& p) {
+    std::error_code ec;
+    return std::filesystem::exists(p / "PlugIns", ec) ||
+           std::filesystem::exists(p / "Resources" / "data" / "libobs", ec) ||
+           std::filesystem::exists(p / "data" / "libobs", ec);
+  };
+  if (!hasMacBundleContent(resolvedRoot)) {
+    if (hasMacBundleContent(resolvedRoot / "PieRecorder.app" / "Contents")) {
+      resolvedRoot = resolvedRoot / "PieRecorder.app" / "Contents";
+    } else if (hasMacBundleContent(resolvedRoot / "Contents")) {
+      resolvedRoot = resolvedRoot / "Contents";
+    } else if (hasMacBundleContent(resolvedRoot.parent_path())) {
+      resolvedRoot = resolvedRoot.parent_path();
+    }
+  }
+  const std::filesystem::path dataRoot =
+      std::filesystem::exists(resolvedRoot / "Resources" / "data" / "libobs")
+          ? (resolvedRoot / "Resources" / "data")
+          : (resolvedRoot / "data");
+#else
   if (!std::filesystem::exists(resolvedRoot / "data" / "libobs") &&
       std::filesystem::exists(resolvedRoot.parent_path() / "data" / "libobs")) {
     resolvedRoot = resolvedRoot.parent_path();
   }
+  const std::filesystem::path dataRoot = resolvedRoot / "data";
+#endif
 
   // obs_add_data_path concatenates path + filename directly, so trailing '/' is required.
-  const auto dataDir = (resolvedRoot / "data" / "libobs").generic_string() + "/";
+  const auto dataDir = (dataRoot / "libobs").generic_string() + "/";
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4996)
@@ -329,8 +401,12 @@ bool ObsEngine::initialize(const std::filesystem::path& runtimeRoot) {
       if (!isPlugin) continue;
 
       const std::string stem = entry.path().stem().string();
+#ifdef __APPLE__
+      const std::string binPath = resolveMacPluginBinaryPath(entry.path());
+#else
       const std::string binPath = entry.path().generic_string();
-      const std::string modDataDir = (resolvedRoot / "data" / "obs-plugins" / stem).generic_string();
+#endif
+      const std::string modDataDir = (dataRoot / "obs-plugins" / stem).generic_string();
 
       obs_module_t* mod = nullptr;
       const int code = obs_open_module(&mod, binPath.c_str(), modDataDir.c_str());
@@ -340,7 +416,7 @@ bool ObsEngine::initialize(const std::filesystem::path& runtimeRoot) {
         }
       } else {
         std::cerr << "[obs_engine] obs_open_module failed for " << stem << " (code=" << code
-                  << ")\n";
+                  << ", bin=" << binPath << ")\n";
       }
     }
   }

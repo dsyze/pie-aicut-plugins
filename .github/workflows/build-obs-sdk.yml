@@ -58,12 +58,15 @@ jobs:
 
           # Core framework & Metal backend & FFmpeg libs (omit Qt6 / CEF)
           ditto "${APP_DIR}/Frameworks/libobs.framework" "${SDK_DIR}/Frameworks/libobs.framework"
-          for fw in libobs-metal.dylib libobs-opengl.dylib libobs-scripting.dylib; do
+          for fw in libobs-metal.dylib libobs-metal.so libobs-opengl.dylib libobs-scripting.dylib; do
             if [ -e "${APP_DIR}/Frameworks/${fw}" ]; then
               cp -a "${APP_DIR}/Frameworks/${fw}" "${SDK_DIR}/Frameworks/"
             fi
           done
           cp -a "${APP_DIR}/Frameworks"/lib*.dylib "${SDK_DIR}/Frameworks/" 2>/dev/null || true
+          if [ -e "${SDK_DIR}/Frameworks/libobs-metal.dylib" ] && [ ! -e "${SDK_DIR}/Frameworks/libobs-metal.so" ]; then
+            ln -s libobs-metal.dylib "${SDK_DIR}/Frameworks/libobs-metal.so"
+          fi
           rm -f "${SDK_DIR}/Frameworks/"*Qt* "${SDK_DIR}/Frameworks/"*qt* 2>/dev/null || true
 
           # Whitelisted capture/encoder plugins

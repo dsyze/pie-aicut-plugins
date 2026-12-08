@@ -110,6 +110,9 @@ jobs:
           ditto "plugins/pie-recorder/build/macos-arm64/pie-recorder.app" "${APP}"
           mkdir -p "${APP}/Contents/Frameworks" "${APP}/Contents/PlugIns" "${APP}/Contents/Resources/data"
           ditto "${SDK}/Frameworks" "${APP}/Contents/Frameworks"
+          if [ -e "${APP}/Contents/Frameworks/libobs-metal.dylib" ] && [ ! -e "${APP}/Contents/Frameworks/libobs-metal.so" ]; then
+            ln -s libobs-metal.dylib "${APP}/Contents/Frameworks/libobs-metal.so"
+          fi
           ditto "${SDK}/PlugIns" "${APP}/Contents/PlugIns"
           ditto "${SDK}/data" "${APP}/Contents/Resources/data"
           install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/pie-recorder" || true

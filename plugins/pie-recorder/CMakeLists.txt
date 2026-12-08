@@ -114,15 +114,18 @@ if(WIN32)
   endif()
 elseif(APPLE)
   find_library(COCOA_FRAMEWORK Cocoa REQUIRED)
+  find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
   find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
   find_library(APPLICATION_SERVICES_FRAMEWORK ApplicationServices REQUIRED)
   target_link_libraries(pie-recorder PRIVATE
     "${COCOA_FRAMEWORK}"
+    "${COREFOUNDATION_FRAMEWORK}"
     "${COREGRAPHICS_FRAMEWORK}"
     "${APPLICATION_SERVICES_FRAMEWORK}"
   )
   set_target_properties(pie-recorder PROPERTIES
     MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.pie-aicut.recorder"
     MACOSX_BUNDLE_BUNDLE_NAME "PieRecorder"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
