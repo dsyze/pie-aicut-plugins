@@ -107,7 +107,7 @@ jobs:
           APP="plugins/pie-recorder/dist/PieRecorder.app"
           rm -rf "${APP}"
           mkdir -p plugins/pie-recorder/dist
-          ditto "plugins/pie-recorder/build/macos-arm64/PieRecorder.app" "${APP}"
+          ditto "plugins/pie-recorder/build/macos-arm64/pie-recorder.app" "${APP}"
           mkdir -p "${APP}/Contents/Frameworks" "${APP}/Contents/PlugIns" "${APP}/Contents/Resources/data"
           ditto "${SDK}/Frameworks" "${APP}/Contents/Frameworks"
           ditto "${SDK}/PlugIns" "${APP}/Contents/PlugIns"

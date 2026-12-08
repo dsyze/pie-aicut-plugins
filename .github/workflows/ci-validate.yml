@@ -69,4 +69,4 @@ jobs:
           cmake --build --preset macos-arm64-stub-release
       - name: Smoke CLI version check
         run: |
-          ./plugins/pie-recorder/build/macos-arm64-stub/PieRecorder.app/Contents/MacOS/pie-recorder --version
+          ./plugins/pie-recorder/build/macos-arm64-stub/pie-recorder.app/Contents/MacOS/pie-recorder --version
