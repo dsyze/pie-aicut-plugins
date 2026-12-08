@@ -29,10 +29,19 @@
       "type": "string",
       "enum": ["recorder", "asr", "vision", "codec", "integration"]
     },
+    "trustLevel": {
+      "type": "string",
+      "enum": ["official", "verified", "community"],
+      "default": "official"
+    },
     "author": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
+    "iconUrl": { "type": "string", "format": "uri" },
     "license": { "type": "string", "default": "GPL-3.0-or-later" },
     "minPieAicutVersion": { "type": "string" },
+    "maxPieAicutVersion": { "type": "string" },
+    "changelogZh": { "type": "string" },
+    "changelogEn": { "type": "string" },
     "capabilities": {
       "type": "array",
       "items": { "type": "string" }
@@ -54,8 +63,15 @@
         "required": ["entrypoint", "archiveUrl", "sha256", "sizeBytes"],
         "properties": {
           "entrypoint": { "type": "string", "description": "Relative binary path inside extracted plugin directory." },
+          "archiveFormat": { "type": "string", "enum": ["zip", "tar.gz"] },
           "archiveUrl": { "type": "string", "format": "uri" },
+          "mirrorUrl": { "type": "string", "format": "uri" },
+          "fallbackUrls": {
+            "type": "array",
+            "items": { "type": "string", "format": "uri" }
+          },
           "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "signature": { "type": "string" },
           "sizeBytes": { "type": "integer", "minimum": 1 },
           "minOsVersion": { "type": "string" },
           "requiredPermissions": {

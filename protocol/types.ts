@@ -189,8 +189,12 @@ export type RecordingEventV1 =
 
 export interface PluginPlatformArtifact {
   entrypoint: string;
+  archiveFormat?: "zip" | "tar.gz";
   archiveUrl: string;
+  mirrorUrl?: string;
+  fallbackUrls?: string[];
   sha256: string;
+  signature?: string;
   sizeBytes: number;
   minOsVersion?: string;
   requiredPermissions?: Array<
@@ -205,10 +209,15 @@ export interface PluginManifestV1 {
   description?: string;
   version: string;
   kind: "recorder" | "asr" | "vision" | "codec" | "integration";
+  trustLevel?: "official" | "verified" | "community";
   author?: string;
   homepage?: string;
+  iconUrl?: string;
   license: string;
   minPieAicutVersion: string;
+  maxPieAicutVersion?: string;
+  changelogZh?: string;
+  changelogEn?: string;
   capabilities: string[];
   protocol: {
     transport: "http-jsonrpc+sse" | "stdio-jsonrpc";

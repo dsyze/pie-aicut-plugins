@@ -118,11 +118,12 @@ jobs:
           path: plugins/pie-recorder/dist/pie-recorder-macos-arm64.tar.gz
 
   publish:
-    name: Compute SHA256 & Publish Release
+    name: Compute SHA256, Sync Hub Draft & Publish Release
     needs: [windows, macos]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/pie-recorder-v') || inputs.publish_release
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -132,6 +133,26 @@ jobs:
           cd release-assets
           sha256sum pie-recorder-windows-x64.zip pie-recorder-macos-arm64.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Resolve Checksums & Push Draft to DeskFamiliar Hub
+        env:
+          HUB_CI_TOKEN: ${{ secrets.HUB_CI_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="pie-recorder-v${{ inputs.plugin_version || '0.1.0-alpha.1' }}"
+          fi
+          VER="${TAG#pie-recorder-v}"
+          python3 scripts/sync-release-to-hub.py \
+            --plugin-dir plugins/pie-recorder \
+            --version "${VER}" \
+            --assets-dir release-assets \
+            --repo "${{ github.repository }}" \
+            --tag "${TAG}" \
+            --mirror-base-url "${{ vars.PLUGIN_MIRROR_BASE_URL || '' }}" \
+            --out-dir release-assets \
+            --hub-url "${{ vars.HUB_API_URL || 'https://api.deskfamiliar.com' }}" \
+            --app-id pie-aicut \
+            --push
       - name: Upload GitHub Release Assets
         env:
           GH_TOKEN: ${{ github.token }}

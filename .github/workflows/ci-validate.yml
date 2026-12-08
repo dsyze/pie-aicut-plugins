@@ -27,6 +27,8 @@ jobs:
           assert count > 0, "No JSON files found!"
           print(f"Validated {count} JSON files.")
           PY
+      - name: Self-test Hub sync script
+        run: python3 scripts/sync-release-to-hub.py --self-test
 
   build-stub-windows:
     name: Build Stub (Windows x64)
