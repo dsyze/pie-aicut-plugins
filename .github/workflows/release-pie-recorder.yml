@@ -80,8 +80,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: brew install ninja
+      - name: Install Ninja & SIMDe (for libobs arm64 headers)
+        run: brew install ninja simde
       - name: Download minimal obs-sdk (macOS arm64)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,6 +95,8 @@ jobs:
           tar -xzf plugins/pie-recorder/deps/obs-sdk-macos-arm64.tar.gz -C plugins/pie-recorder/deps
       - name: Configure & Build pie-recorder (macOS arm64)
         working-directory: plugins/pie-recorder
+        env:
+          CPATH: /opt/homebrew/include
         run: |
           cmake --preset macos-arm64
           cmake --build --preset macos-arm64-release
