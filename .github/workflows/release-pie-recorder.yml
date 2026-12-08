@@ -57,9 +57,10 @@ jobs:
             & plugins/pie-recorder/scripts/fetch-obs-sdk.ps1 -ObsVersion "${{ inputs.obs_version || '33.0.3' }}"
           }
       - name: Configure & Build pie-recorder (Windows x64)
+        working-directory: plugins/pie-recorder
         shell: pwsh
         run: |
-          cmake -S plugins/pie-recorder --preset windows-x64
+          cmake --preset windows-x64
           cmake --build --preset windows-x64-release
       - name: Package plugin zip
         shell: pwsh
@@ -93,8 +94,9 @@ jobs:
             --dir "plugins/pie-recorder/deps"
           tar -xzf plugins/pie-recorder/deps/obs-sdk-macos-arm64.tar.gz -C plugins/pie-recorder/deps
       - name: Configure & Build pie-recorder (macOS arm64)
+        working-directory: plugins/pie-recorder
         run: |
-          cmake -S plugins/pie-recorder --preset macos-arm64
+          cmake --preset macos-arm64
           cmake --build --preset macos-arm64-release
       - name: Stage & Package PieRecorder.app
         run: |

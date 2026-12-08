@@ -45,9 +45,10 @@ jobs:
             choco install ninja -y --no-progress
           }
       - name: Configure & Build (stub)
+        working-directory: plugins/pie-recorder
         shell: pwsh
         run: |
-          cmake -S plugins/pie-recorder --preset windows-x64-stub
+          cmake --preset windows-x64-stub
           cmake --build --preset windows-x64-stub-release
       - name: Smoke CLI version check
         shell: pwsh
@@ -62,8 +63,9 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
       - name: Configure & Build (stub)
+        working-directory: plugins/pie-recorder
         run: |
-          cmake -S plugins/pie-recorder --preset macos-arm64-stub
+          cmake --preset macos-arm64-stub
           cmake --build --preset macos-arm64-stub-release
       - name: Smoke CLI version check
         run: |
